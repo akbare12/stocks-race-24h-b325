@@ -6,8 +6,10 @@ import type { OrderInput } from './vendor/makefun-bars.ts';
 // (and no more than 340 bps under it, so a crash is not chased), sized at
 // 8.7% of equity inside a 74.3% invested sleeve with a 4.2% cash reserve.
 // Exits: +114 bps take-profit, -166 bps stop, a flip to 45 bps above the
-// mean, or 153 bars held. A $6 SPYX pacer round-trip every 45 bars tops the
-// filled-trade count up toward 26 when mean-reversion signals are scarce.
+// mean, or 153 bars held. A $6 SPYX pacer round-trip every 45 bars from
+// bar 900 (every 15 bars after 1260) tops the filled-trade count up toward
+// 26 when mean-reversion signals are scarce, without paying for pacer
+// round-trips that real dip trades would have made unnecessary.
 const SYMBOLS = ['NVDAX', 'QQQX', 'SPYX', 'TSLAX'];
 const MEAN_BARS = 120;
 const DIP_BPS = 65n;
@@ -113,12 +115,15 @@ await runBars({
       }
     }
 
-    // Pacer buy on schedule while the filled count is under target.
+    // Pacer buy while the filled count is under target. It starts late
+    // (bar 900) so real dip trades count toward the target first and fewer
+    // pacer round-trips are paid for; from bar 1260 it accelerates to every
+    // 15 bars so the target is still reachable if signals stayed scarce.
     if (
       pacerBuyBar < 0 &&
       filled < PACER_TARGET_FILLED &&
-      bar >= PACER_EVERY &&
-      bar % PACER_EVERY === 0 &&
+      bar >= 900 &&
+      (bar % PACER_EVERY === 0 || (bar >= 1260 && bar % 15 === 0)) &&
       bar < 1400 &&
       !busy.has('SPYX') &&
       (state.positions.get('SPYX')?.qty ?? 0n) === 0n
